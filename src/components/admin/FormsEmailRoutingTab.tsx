@@ -79,7 +79,7 @@ export const FormsEmailRoutingTab: React.FC<FormsEmailRoutingTabProps> = ({
       successHeading: 'Submission Received',
       successMessage:
         'Thank you for reaching out. Your submission has been routed to our team and we will contact you shortly.',
-      recipientEmail: mailStatus?.defaultRecipient || 'info@kia.com.np',
+      recipientEmail: mailStatus?.defaultRecipient || 'info@lavishmobility.com',
       ccEmail: '',
       emailSubjectTemplate: `[Kia Nepal] New Custom Form ${num} — {{fullName}}`,
       sendAutoReply: true,
@@ -184,13 +184,16 @@ export const FormsEmailRoutingTab: React.FC<FormsEmailRoutingTabProps> = ({
         ) : (
           <div className="border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 space-y-1.5">
             <p className="font-semibold">
-              To activate live email delivery on your hosting server, add these variables to your
-              server <code className="font-mono">.env</code> file and restart Node:
+              To activate live email delivery on cPanel (Setup Node.js App &rarr; Environment
+              Variables or server <code className="font-mono">.env</code>), configure these values
+              and restart the Node app:
             </p>
             <p className="font-mono text-[11px] text-amber-900">
-              SMTP_HOST=mail.yourdomain.com · SMTP_PORT=465 · SMTP_SECURE=true ·
-              SMTP_USER=no-reply@yourdomain.com · SMTP_PASS=your-mailbox-password ·
-              SMTP_FROM=&quot;Kia Nepal &lt;no-reply@yourdomain.com&gt;&quot;
+              SMTP_HOST=mail.lavishmobility.com &middot; SMTP_PORT=465 &middot; SMTP_SECURE=true
+              &middot; SMTP_USER=info@lavishmobility.com &middot;
+              SMTP_PASS=&lt;your-mailbox-password&gt; &middot; SMTP_FROM=&quot;Lavish Mobility
+              &lt;info@lavishmobility.com&gt;&quot; &middot;
+              DEFAULT_FORM_EMAIL=info@lavishmobility.com
             </p>
           </div>
         )}

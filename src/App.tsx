@@ -207,14 +207,6 @@ function KiaNepalApp() {
     void fetchStorefront();
   }, [fetchStorefront]);
 
-  const [mapQuotaExceeded, setMapQuotaExceeded] = useState(false);
-
-  useEffect(() => {
-    const onQuota = () => setMapQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', onQuota);
-    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
-  }, []);
-
   const theme = storefrontData.siteContent.theme;
   // Apply CMS custom font & sizing (Google Font or uploaded .woff2/.ttf/.otf + size/scale/line-height)
   useEffect(() => {
@@ -235,51 +227,27 @@ function KiaNepalApp() {
     applySiteSeoAndFavicon(storefrontData.settings);
   }, [storefrontData.settings, route]);
 
-  const quotaBanner = mapQuotaExceeded ? (
-    <div
-      role="alert"
-      className="sticky top-0 z-50 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-950"
-    >
-      Demo Google Maps daily request quota reached — switch to your own Cloud project API key to
-      continue loading maps.{' '}
-      <a
-        href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="font-bold underline hover:text-amber-800"
-      >
-        Learn how to upgrade
-      </a>
-    </div>
-  ) : null;
-
   if (route.kind === 'admin') {
     return (
-      <>
-        {quotaBanner}
-        <AdminPanel
-          adminUser={adminUser}
-          onBackToSite={() => navigate('/')}
-          onDataMutated={() => void fetchStorefront()}
-        />
-      </>
+      <AdminPanel
+        adminUser={adminUser}
+        onBackToSite={() => navigate('/')}
+        onDataMutated={() => void fetchStorefront()}
+      />
     );
   }
 
   return (
-    <>
-      {quotaBanner}
-      <Storefront
-        page={route.page}
-        vehicles={storefrontData.vehicles}
-        heroSlides={storefrontData.heroSlides}
-        offers={storefrontData.offers}
-        showrooms={storefrontData.showrooms}
-        settings={storefrontData.settings}
-        siteContent={storefrontData.siteContent}
-        onNavigate={navigate}
-      />
-    </>
+    <Storefront
+      page={route.page}
+      vehicles={storefrontData.vehicles}
+      heroSlides={storefrontData.heroSlides}
+      offers={storefrontData.offers}
+      showrooms={storefrontData.showrooms}
+      settings={storefrontData.settings}
+      siteContent={storefrontData.siteContent}
+      onNavigate={navigate}
+    />
   );
 }
 

@@ -43,7 +43,7 @@ export function parseValidEmailList(raw: string | undefined | null): string[] {
   return Array.from(new Set(parts)).slice(0, 5);
 }
 
-export function getMailConfigStatus(): MailConfigStatus {
+export function getMailConfigStatus(brandName?: string): MailConfigStatus {
   const host = stripHeaderLineBreaks(process.env.SMTP_HOST || '', 160);
   const portRaw = Number(process.env.SMTP_PORT || 465);
   const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw <= 65535 ? portRaw : 465;
@@ -52,9 +52,15 @@ export function getMailConfigStatus(): MailConfigStatus {
     secureEnv === 'true' ? true : secureEnv === 'false' ? false : port === 465;
   const user = stripHeaderLineBreaks(process.env.SMTP_USER || '', 160);
   const pass = String(process.env.SMTP_PASS || '');
+  const displayBrand = stripHeaderLineBreaks(
+    brandName || process.env.SITE_BRAND_NAME || 'Lavish Mobility',
+    80,
+  );
   const from =
     stripHeaderLineBreaks(process.env.SMTP_FROM || '', 200) ||
-    (user && STRICT_EMAIL_REGEX.test(user) ? `Kia Nepal <${user}>` : 'Kia Nepal <no-reply@kia.com.np>');
+    (user && STRICT_EMAIL_REGEX.test(user)
+      ? `${displayBrand} <${user}>`
+      : `${displayBrand} <info@lavishmobility.com>`);
   const defaultRecipient = parseValidEmailList(
     process.env.DEFAULT_FORM_EMAIL || user,
   ).join(', ');
@@ -69,8 +75,8 @@ export function getMailConfigStatus(): MailConfigStatus {
   };
 }
 
-function createSmtpTransporter() {
-  const status = getMailConfigStatus();
+function createSmtpTransporter(brandName?: string) {
+  const status = getMailConfigStatus(brandName);
   if (!status.configured) return null;
 
   const user = stripHeaderLineBreaks(process.env.SMTP_USER || '', 160);
@@ -95,8 +101,10 @@ function formatSubject(
   formTitle: string,
   customerName: string,
   vehicleName = '',
+  brandName = 'Lavish Mobility',
 ): string {
-  const cleanTemplate = template.trim() || `[Kia Nepal] New ${formTitle} from {{fullName}}`;
+  const cleanTemplate =
+    template.trim() || `[${brandName}] New ${formTitle} from {{fullName}}`;
   return stripHeaderLineBreaks(
     cleanTemplate
       .replace(/\{\{fullName\}\}|\{name\}/gi, stripHeaderLineBreaks(customerName, 80))
@@ -137,7 +145,10 @@ function buildSubmissionRows(booking: Booking): Array<[string, string]> {
     typeof booking.createdAt === 'string' || typeof booking.createdAt === 'number'
       ? booking.createdAt
       : Date.now();
-  rows.push(['Submitted At', new Date(createdTs).toLocaleString('en-US', { timeZone: 'Asia/Kathmandu' }) + ' (NPT)']);
+  rows.push([
+    'Submitted At',
+    new Date(createdTs).toLocaleString('en-US', { timeZone: 'Asia/Kathmandu' }) + ' (NPT)',
+  ]);
 
   return rows;
 }
@@ -146,11 +157,19 @@ export async function sendFormRoutingEmail(params: {
   booking: Booking;
   formConfig?: Partial<CmsFormConfig> | null;
   fallbackRecipient?: string;
+  brandName?: string;
 }): Promise<EmailDispatchResult> {
-  const { booking, formConfig, fallbackRecipient } = params;
+  const { booking, formConfig, fallbackRecipient, brandName } = params;
+  const displayBrand = stripHeaderLineBreaks(
+    brandName || process.env.SITE_BRAND_NAME || 'Lavish Mobility',
+    80,
+  );
 
   const recipients = parseValidEmailList(
-    formConfig?.recipientEmail || fallbackRecipient || process.env.DEFAULT_FORM_EMAIL || process.env.SMTP_USER,
+    formConfig?.recipientEmail ||
+      fallbackRecipient ||
+      process.env.DEFAULT_FORM_EMAIL ||
+      process.env.SMTP_USER,
   );
   const ccList = parseValidEmailList(formConfig?.ccEmail);
   const routedTo = recipients.join(', ');
@@ -163,7 +182,7 @@ export async function sendFormRoutingEmail(params: {
     };
   }
 
-  const smtp = createSmtpTransporter();
+  const smtp = createSmtpTransporter(displayBrand);
   if (!smtp) {
     return {
       status: 'skipped_not_configured',
@@ -174,19 +193,20 @@ export async function sendFormRoutingEmail(params: {
 
   const formTitle = booking.formTitle || formConfig?.title || 'Website Enquiry';
   const subject = formatSubject(
-    formConfig?.emailSubjectTemplate || `[Kia Nepal] New ${formTitle} from {{fullName}}`,
+    formConfig?.emailSubjectTemplate || `[${displayBrand}] New ${formTitle} from {{fullName}}`,
     formTitle,
     booking.fullName,
     booking.vehicleName,
+    displayBrand,
   );
   const rows = buildSubmissionRows(booking);
 
   const textBody = [
-    `Kia Nepal — ${formTitle}`,
+    `${displayBrand} — ${formTitle}`,
     '='.repeat(48),
     ...rows.map(([label, value]) => `${label}: ${value}`),
     '',
-    'This notification was routed automatically from Kia Nepal CMS.',
+    `This notification was routed automatically from ${displayBrand}.`,
   ].join('\n');
 
   const htmlRows = rows
@@ -203,7 +223,7 @@ export async function sendFormRoutingEmail(params: {
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8f9fa;padding:24px;">
       <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;">
         <div style="background:#05141f;color:#ffffff;padding:20px 24px;">
-          <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#9ca3af;">Kia Nepal — Automated Form Routing</div>
+          <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#9ca3af;">${escapeHtml(displayBrand)} — Automated Form Routing</div>
           <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;">${escapeHtml(formTitle)}</h1>
         </div>
         <div style="padding:20px 24px;">
@@ -235,14 +255,15 @@ export async function sendFormRoutingEmail(params: {
 
     if (formConfig?.sendAutoReply && replyTo) {
       const autoSubject = formatSubject(
-        formConfig.autoReplySubject || 'Thank you for contacting Kia Nepal',
+        formConfig.autoReplySubject || `Thank you for contacting ${displayBrand}`,
         formTitle,
         booking.fullName,
         booking.vehicleName,
+        displayBrand,
       );
       const autoBodyText = (
         formConfig.autoReplyMessage ||
-        'Thank you for reaching out to Kia Nepal (Continental Trading Enterprises Pvt. Ltd.). Our team has received your submission and will get back to you shortly.'
+        `Thank you for reaching out to ${displayBrand}. Our team has received your submission and will get back to you shortly.`
       ).replace(/\{\{fullName\}\}|\{name\}/gi, booking.fullName);
 
       try {
@@ -255,7 +276,7 @@ export async function sendFormRoutingEmail(params: {
             <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8f9fa;padding:24px;">
               <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;">
                 <div style="background:#05141f;color:#ffffff;padding:18px 24px;">
-                  <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#9ca3af;">Kia Nepal</div>
+                  <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#9ca3af;">${escapeHtml(displayBrand)}</div>
                   <h2 style="margin:6px 0 0;font-size:18px;font-weight:700;">${escapeHtml(autoSubject)}</h2>
                 </div>
                 <div style="padding:22px 24px;font-size:14px;line-height:1.65;color:#1f2937;white-space:pre-wrap;">${escapeHtml(autoBodyText)}</div>
@@ -278,35 +299,43 @@ export async function sendFormRoutingEmail(params: {
   }
 }
 
-export async function sendTestRoutingEmail(toEmail: string): Promise<{ ok: boolean; error?: string }> {
+export async function sendTestRoutingEmail(
+  toEmail: string,
+  brandName?: string,
+): Promise<{ ok: boolean; error?: string }> {
   const recipients = parseValidEmailList(toEmail);
   if (recipients.length === 0) {
     return { ok: false, error: 'Please enter a valid recipient email address.' };
   }
 
-  const smtp = createSmtpTransporter();
+  const displayBrand = stripHeaderLineBreaks(
+    brandName || process.env.SITE_BRAND_NAME || 'Lavish Mobility',
+    80,
+  );
+  const smtp = createSmtpTransporter(displayBrand);
   if (!smtp) {
     return {
       ok: false,
       error:
-        'Hosting SMTP credentials are not configured yet. Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS in your server .env file.',
+        'Hosting SMTP credentials are not configured yet. Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, and SMTP_PASS in cPanel Environment Variables or your server .env file.',
     };
   }
 
   try {
+    await smtp.transporter.verify();
     await smtp.transporter.sendMail({
       from: smtp.status.from,
       to: recipients.join(', '),
-      subject: '[Kia Nepal CMS] SMTP Email Routing Test Successful',
-      text: `Your Kia Nepal hosting mail provider (${smtp.status.host}:${smtp.status.port}) is connected and routing form submissions successfully.`,
+      subject: `[${displayBrand} CMS] SMTP Email Routing Test Successful`,
+      text: `Your hosting mail provider (${smtp.status.host}:${smtp.status.port}) is connected and routing form submissions successfully.`,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8f9fa;padding:24px;">
           <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;">
             <div style="background:#05141f;color:#ffffff;padding:18px 24px;">
-              <h2 style="margin:0;font-size:18px;font-weight:700;">Kia Nepal CMS — SMTP Routing Verified</h2>
+              <h2 style="margin:0;font-size:18px;font-weight:700;">${escapeHtml(displayBrand)} — SMTP Routing Verified</h2>
             </div>
             <div style="padding:20px 24px;font-size:14px;line-height:1.6;color:#1f2937;">
-              Your hosting mail server (<strong>${escapeHtml(smtp.status.host)}:${smtp.status.port}</strong>) is configured properly. Website forms will now route submissions directly to each form's configured email address.
+              Your hosting mail server (<strong>${escapeHtml(smtp.status.host)}:${smtp.status.port}</strong>, ${smtp.status.secure ? 'SSL/TLS' : 'STARTTLS'}) is configured properly. Website forms will now route submissions directly to each form's configured email address.
             </div>
           </div>
         </div>

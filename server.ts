@@ -823,6 +823,7 @@ async function startServer(): Promise<void> {
         booking,
         formConfig: matchedFormConfig,
         fallbackRecipient: dbSnap.settings?.supportEmail,
+        brandName: dbSnap.settings?.brandName,
       });
       booking.routedToEmail = emailResult.routedTo;
       booking.emailStatus = emailResult.status;
@@ -864,7 +865,8 @@ async function startServer(): Promise<void> {
 
   app.post('/api/admin/mail/test', requireAdmin, async (req, res) => {
     const toEmail = clampString(req.body?.toEmail, 240);
-    const result = await sendTestRoutingEmail(toEmail);
+    const brandName = getDbSnapshot().settings?.brandName;
+    const result = await sendTestRoutingEmail(toEmail, brandName);
     if (!result.ok) {
       res.status(400).json({ error: result.error || 'Test email could not be sent.' });
       return;
@@ -1525,7 +1527,8 @@ async function startServer(): Promise<void> {
   // ============================================================================
   // Frontend Serving: Vite Middleware in Dev, Static dist/ in Production
   // ============================================================================
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd =
+    process.env.NODE_ENV === 'production' || process.env.PASSENGER_APP_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1554,7 +1557,12 @@ async function startServer(): Promise<void> {
     });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { index: false }));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '7d',
+      }),
+    );
     app.use((req, res, next) => {
       if (req.method !== 'GET') {
         next();
@@ -1565,7 +1573,7 @@ async function startServer(): Promise<void> {
         const raw = fs.readFileSync(indexHtml, 'utf8');
         res
           .status(200)
-          .set({ 'Content-Type': 'text/html; charset=utf-8' })
+          .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
           .end(injectSeoIntoHtml(raw, req));
       } else {
         res.status(503).send('Build output not found. Run "npm run build" first.');
@@ -1573,10 +1581,19 @@ async function startServer(): Promise<void> {
     });
   }
 
-  const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Kia Nepal self-hosted server listening on http://0.0.0.0:${port}`);
-  });
+  const rawPort = process.env.PORT;
+  const parsedPort = rawPort ? Number(rawPort) : 3000;
+  if (rawPort && Number.isNaN(parsedPort)) {
+    // Phusion Passenger / Unix socket mode
+    app.listen(rawPort, () => {
+      console.log(`Lavish Mobility server listening on socket ${rawPort} (${isProd ? 'production' : 'development'})`);
+    });
+  } else {
+    const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000;
+    app.listen(port, '0.0.0.0', () => {
+      console.log(`Lavish Mobility server listening on http://0.0.0.0:${port} (${isProd ? 'production' : 'development'})`);
+    });
+  }
 }
 
 void startServer();
