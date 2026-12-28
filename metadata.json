@@ -1,0 +1,6 @@
+{
+  "name": "Kia Nepal — Official Vehicle Showcase & CMS",
+  "description": "Kia Nepal (Continental Trading Enterprises Pvt. Ltd.) vehicle catalog, EV showcase, EMI calculator, showroom locator, test drive and service booking portal with a dedicated full-featured CMS Admin Panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
